@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Rapport Auditor</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  </head>
+  <body>
+    <header class="topbar">
+      <div>
+        <p class="eyebrow">Local academic report review</p>
+        <h1>Rapport Auditor</h1>
+      </div>
+      <span class="privacy">Runs locally. Files are not stored.</span>
+    </header>
+
+    <main class="layout">
+      <section class="panel input-panel">
+        <h2>Report Text</h2>
+        {% if error %}
+          <div class="alert" role="alert">{{ error }}</div>
+        {% endif %}
+        <form method="post" enctype="multipart/form-data" class="form-grid">
+          <label for="text">Paste text or LaTeX</label>
+          <textarea id="text" name="text" rows="18" placeholder="Paste a chapter, abstract, or report section here...">{{ text or "" }}</textarea>
+
+          <label for="file">Or upload a UTF-8 .tex/.txt file</label>
+          <input id="file" name="file" type="file" accept=".tex,.txt">
+
+          <div class="actions">
+            <button type="submit" formaction="{{ url_for('audit') }}">Audit Writing</button>
+            <button type="submit" formaction="{{ url_for('revise') }}" class="secondary">Preview Style Revision</button>
+          </div>
+        </form>
+      </section>
+
+      <section class="results">
+        {% if mode == "audit" and report %}
+          <div class="panel">
+            <div class="section-header">
+              <div>
+                <p class="eyebrow">Source</p>
+                <h2>{{ source_name }}</h2>
+              </div>
+              <span class="confidence">{{ report.base.confidence }}</span>
+            </div>
+
+            <div class="metrics">
+              <div><span>{{ report.base.word_count }}</span><small>Words</small></div>
+              <div><span>{{ report.base.sentence_count }}</span><small>Sentences</small></div>
+              <div><span>{{ report.base.ai_style_risk }}</span><small>Style risk</small></div>
+              <div><span>{{ report.base.hallucination_risk }}</span><small>Claim-support risk</small></div>
+            </div>
+          </div>
+
+          <div class="panel">
+            <h2>Writing Signals</h2>
+            <ul class="notes">
+              {% for note in public_notes %}
+                <li>{{ note }}</li>
+              {% endfor %}
+            </ul>
+          </div>
+
+          <div class="panel">
+            <h2>Flagged Sentences</h2>
+            {% if public_findings %}
+              <div class="finding-list">
+                {% for finding in public_findings %}
+                  <article class="finding">
+                    <div class="finding-score">
+                      <span>Style {{ finding.style_score }}</span>
+                      <span>Support {{ finding.support_score }}</span>
+                    </div>
+                    <p>{{ finding.sentence }}</p>
+                    <small>
+                      {{ finding.reasons | join(", ") }}
+                    </small>
+                  </article>
+                {% endfor %}
+              </div>
+            {% else %}
+              <p class="muted">No high-priority sentences were flagged.</p>
+            {% endif %}
+          </div>
+
+          <div class="grid-two">
+            <div class="panel">
+              <h2>Repeated Starts</h2>
+              {% if repetition.repeated_starts %}
+                <ol class="compact-list">
+                  {% for text_value, count in repetition.repeated_starts %}
+                    <li><span>{{ text_value }}</span><strong>{{ count }}x</strong></li>
+                  {% endfor %}
+                </ol>
+              {% else %}
+                <p class="muted">No repeated starts above the threshold.</p>
+              {% endif %}
+            </div>
+
+            <div class="panel">
+              <h2>Repeated Bigrams</h2>
+              {% if repetition.repeated_bigrams %}
+                <ol class="compact-list">
+                  {% for text_value, count in repetition.repeated_bigrams %}
+                    <li><span>{{ text_value }}</span><strong>{{ count }}x</strong></li>
+                  {% endfor %}
+                </ol>
+              {% else %}
+                <p class="muted">No repeated bigrams above the threshold.</p>
+              {% endif %}
+            </div>
+          </div>
+
+          <details class="panel">
+            <summary>Cleaned Text Preview</summary>
+            <pre>{{ cleaned_text }}</pre>
+          </details>
+
+        {% elif mode == "revise" %}
+          <div class="panel">
+            <div class="section-header">
+              <div>
+                <p class="eyebrow">Preview only</p>
+                <h2>{{ source_name }}</h2>
+              </div>
+              <span class="confidence">{{ edits | length }} edits</span>
+            </div>
+            <p class="muted">This preview does not write to your report file.</p>
+          </div>
+
+          <div class="panel">
+            <h2>Changed Lines</h2>
+            {% if edits %}
+              <div class="finding-list">
+                {% for edit in edits[:20] %}
+                  <article class="finding">
+                    <small>Line {{ edit.line }}: {{ edit.reason }}</small>
+                    <p><strong>Before:</strong> {{ edit.before }}</p>
+                    <p><strong>After:</strong> {{ edit.after }}</p>
+                  </article>
+                {% endfor %}
+              </div>
+            {% else %}
+              <p class="muted">No style revisions were suggested.</p>
+            {% endif %}
+          </div>
+
+          <details class="panel" open>
+            <summary>Unified Diff</summary>
+            <pre>{{ diff or "No differences." }}</pre>
+          </details>
+        {% else %}
+          <div class="panel empty-state">
+            <h2>Start with a chapter or section</h2>
+            <p>Paste report text or upload a `.tex` / `.txt` file to check repetition, dense style, and claims that may need clearer citation support.</p>
+          </div>
+        {% endif %}
+      </section>
+    </main>
+  </body>
+</html>

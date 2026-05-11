@@ -2,13 +2,13 @@
 """
 Local text auditor for two related but distinct questions:
 
-1. Does the writing carry "AI-style" signals such as templated transitions,
+1. Does the writing carry template-style signals such as templated transitions,
    repetitive scaffolding, and low stylistic variance?
-2. Does the text contain sentences with elevated hallucination risk because
+2. Does the text contain sentences with elevated claim-support risk because
    they make factual-seeming claims without visible support?
 
-This is not a true commercial AI detector. It is a local heuristic auditor.
-Use it to find risky passages for revision, not to make binary authorship claims.
+This is a local heuristic auditor. Use it to find passages for revision,
+not to make binary submission decisions.
 """
 
 from __future__ import annotations
@@ -198,7 +198,7 @@ UNSUPPORTED_CLAIM_MARKERS = {
     "final repository state",
 }
 
-BYPASSER_MARKERS = {
+STYLE_ARTIFACT_MARKERS = {
     "delve",
     "tapestry",
     "realm",
@@ -352,7 +352,7 @@ class SegmentFinding:
 
 
 @dataclass
-class BypasserFinding:
+class StyleArtifactFinding:
     line: int
     score: float
     reasons: List[str]
@@ -372,11 +372,11 @@ class CitationFinding:
 class DeepAuditReport:
     base: AuditReport
     segment_risk: float
-    bypasser_artifact_risk: float
+    style_artifact_risk: float
     citation_alignment_risk: float
     high_impact_sentences: List[SentenceFinding]
     risky_segments: List[SegmentFinding]
-    bypasser_artifacts: List[BypasserFinding]
+    style_artifacts: List[StyleArtifactFinding]
     citation_findings: List[CitationFinding]
     revision_guidance: List[str]
 
@@ -581,7 +581,7 @@ def contains_homoglyph_or_control(text: str) -> bool:
     return False
 
 
-def line_bypasser_artifact(line: str, line_number: int) -> BypasserFinding | None:
+def line_style_artifact(line: str, line_number: int) -> StyleArtifactFinding | None:
     if not line.strip():
         return None
     stripped = line.lstrip()
@@ -609,16 +609,16 @@ def line_bypasser_artifact(line: str, line_number: int) -> BypasserFinding | Non
 
     if re.search(r"[A-Za-z]\s{2,}[A-Za-z]", line):
         score += 20.0
-        reasons.append("unusual internal spacing can indicate bypasser artifacts")
+        reasons.append("unusual internal spacing can indicate formatting artifacts")
 
     if re.search(r"\b[A-Za-z]+[- ][A-Za-z]+[- ][A-Za-z]+[- ][A-Za-z]+\b", line):
         score += 8.0
         reasons.append("stacked hyphenated/compound phrasing may read mechanically altered")
 
-    marker_hits = count_phrase_occurrences(lowered, BYPASSER_MARKERS)
+    marker_hits = count_phrase_occurrences(lowered, STYLE_ARTIFACT_MARKERS)
     if marker_hits >= 2:
         score += min(10.0 + marker_hits * 4.0, 30.0)
-        reasons.append("multiple generic humanizer-style word substitutions")
+        reasons.append("multiple generic word substitutions")
 
     if re.search(r"\b(?:kinda|sorta|you know|honestly|basically)\b", lowered):
         score += 12.0
@@ -627,7 +627,7 @@ def line_bypasser_artifact(line: str, line_number: int) -> BypasserFinding | Non
     if score < 12:
         return None
 
-    return BypasserFinding(
+    return StyleArtifactFinding(
         line=line_number,
         score=round(clamp(score), 1),
         reasons=reasons,
@@ -995,10 +995,10 @@ def extract_citation_findings(raw_text: str) -> tuple[float, List[CitationFindin
     return round(statistics.mean(item.risk for item in findings), 1), findings[:12]
 
 
-def analyze_bypasser_artifacts(raw_text: str) -> tuple[float, List[BypasserFinding]]:
+def analyze_style_artifacts(raw_text: str) -> tuple[float, List[StyleArtifactFinding]]:
     findings = []
     for line_number, line in enumerate(raw_text.splitlines(), start=1):
-        finding = line_bypasser_artifact(line, line_number)
+        finding = line_style_artifact(line, line_number)
         if finding:
             findings.append(finding)
 
@@ -1030,7 +1030,7 @@ def audit_text_deep(text: str, path: str) -> DeepAuditReport:
     sentences = split_sentences(processed)
 
     segment_risk, risky_segments = analyze_segments(sentences)
-    bypasser_risk, bypasser_artifacts = analyze_bypasser_artifacts(text)
+    style_artifact_risk, style_artifacts = analyze_style_artifacts(text)
     citation_risk, citation_findings = extract_citation_findings(text)
 
     high_impact = sorted(
@@ -1043,11 +1043,11 @@ def audit_text_deep(text: str, path: str) -> DeepAuditReport:
     return DeepAuditReport(
         base=base,
         segment_risk=segment_risk,
-        bypasser_artifact_risk=bypasser_risk,
+        style_artifact_risk=style_artifact_risk,
         citation_alignment_risk=citation_risk,
         high_impact_sentences=high_impact,
         risky_segments=risky_segments,
-        bypasser_artifacts=bypasser_artifacts,
+        style_artifacts=style_artifacts,
         citation_findings=citation_findings,
         revision_guidance=guidance,
     )
@@ -1091,9 +1091,9 @@ def audit_text(text: str, path: str) -> AuditReport:
     )
 
     notes = [
-        "This tool is a heuristic auditor, not a commercial authorship detector.",
-        "High AI-style risk means the prose may sound templated, not that it was certainly AI-written.",
-        "High hallucination risk means claims may need sourcing, dates, citations, or verification.",
+        "This tool is a heuristic writing auditor, not a submission checker.",
+        "High template-style risk means the prose may sound templated or over-polished.",
+        "High claim-support risk means claims may need sourcing, dates, citations, or verification.",
     ]
 
     metrics = {
@@ -1119,8 +1119,8 @@ def report_to_text(report: AuditReport) -> str:
     lines.append(f"Path: {report.path}")
     lines.append(f"Sentences: {report.sentence_count}")
     lines.append(f"Words: {report.word_count}")
-    lines.append(f"AI-style risk: {report.ai_style_risk}/100")
-    lines.append(f"Hallucination risk: {report.hallucination_risk}/100")
+    lines.append(f"Template-style risk: {report.ai_style_risk}/100")
+    lines.append(f"Claim-support risk: {report.hallucination_risk}/100")
     lines.append(f"Confidence: {report.confidence}")
     lines.append("")
     lines.append("Key metrics:")
@@ -1135,15 +1135,15 @@ def report_to_text(report: AuditReport) -> str:
         lines.append("Flagged sentences:")
         for idx, finding in enumerate(report.flagged_sentences, start=1):
             lines.append(
-                f"  {idx}. AI-style {finding.ai_style_score}/100 | "
-                f"Hallucination {finding.hallucination_score}/100"
+                f"  {idx}. Style {finding.ai_style_score}/100 | "
+                f"Support {finding.hallucination_score}/100"
             )
             lines.append(f"     Sentence: {finding.sentence}")
             if finding.ai_style_reasons:
-                lines.append(f"     AI-style reasons: {', '.join(finding.ai_style_reasons)}")
+                lines.append(f"     Style reasons: {', '.join(finding.ai_style_reasons)}")
             if finding.hallucination_reasons:
                 lines.append(
-                    "     Hallucination reasons: "
+                    "     Claim-support reasons: "
                     + ", ".join(finding.hallucination_reasons)
                 )
     else:
@@ -1156,12 +1156,12 @@ def deep_report_to_text(report: DeepAuditReport) -> str:
     lines.append("")
     lines.append("Deep audit:")
     lines.append(f"  - Segment risk: {report.segment_risk}/100")
-    lines.append(f"  - Bypasser/paraphrase artifact risk: {report.bypasser_artifact_risk}/100")
+    lines.append(f"  - Formatting/paraphrase artifact risk: {report.style_artifact_risk}/100")
     lines.append(f"  - Citation alignment risk: {report.citation_alignment_risk}/100")
     lines.append("")
     lines.append("Deep-audit notes:")
-    lines.append("  - Segment risk uses overlapping 5-10 sentence style windows, similar to public descriptions of commercial detectors.")
-    lines.append("  - Bypasser artifact risk looks for suspicious formatting, homoglyph/control characters, and generic humanizer-style wording.")
+    lines.append("  - Segment risk uses overlapping 5-10 sentence style windows to find local problem areas.")
+    lines.append("  - Formatting artifact risk looks for suspicious spacing, homoglyph/control characters, and generic wording.")
     lines.append("  - Citation alignment risk is a triage list: it cannot verify sources by itself, but it tells you what to check first.")
     lines.append("")
 
@@ -1170,7 +1170,7 @@ def deep_report_to_text(report: DeepAuditReport) -> str:
         for idx, segment in enumerate(report.risky_segments, start=1):
             lines.append(
                 f"  {idx}. sentences {segment.start_sentence}-{segment.end_sentence} | "
-                f"AI-style {segment.ai_style_score}/100 | Hallucination {segment.hallucination_score}/100"
+                f"Style {segment.ai_style_score}/100 | Support {segment.hallucination_score}/100"
             )
             lines.append(f"     Reasons: {', '.join(segment.reasons)}")
             lines.append(f"     Excerpt: {segment.excerpt}")
@@ -1178,14 +1178,14 @@ def deep_report_to_text(report: DeepAuditReport) -> str:
         lines.append("Risky overlapping segments: none")
     lines.append("")
 
-    if report.bypasser_artifacts:
-        lines.append("Bypasser/paraphrase artifacts:")
-        for idx, artifact in enumerate(report.bypasser_artifacts, start=1):
+    if report.style_artifacts:
+        lines.append("Formatting/paraphrase artifacts:")
+        for idx, artifact in enumerate(report.style_artifacts, start=1):
             lines.append(f"  {idx}. line {artifact.line} | Risk {artifact.score}/100")
             lines.append(f"     Reasons: {', '.join(artifact.reasons)}")
             lines.append(f"     Excerpt: {artifact.excerpt}")
     else:
-        lines.append("Bypasser/paraphrase artifacts: none")
+        lines.append("Formatting/paraphrase artifacts: none")
     lines.append("")
 
     if report.citation_findings:
@@ -1210,10 +1210,10 @@ def deep_report_to_text(report: DeepAuditReport) -> str:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Audit text for AI-style and hallucination-risk cues.")
+    parser = argparse.ArgumentParser(description="Audit text for style and claim-support cues.")
     parser.add_argument("path", nargs="?", help="Path to a text or LaTeX file. Reads stdin if omitted.")
     parser.add_argument("--json", action="store_true", help="Emit JSON instead of text output.")
-    parser.add_argument("--deep", action="store_true", help="Add segment, bypasser-artifact, and citation-alignment checks.")
+    parser.add_argument("--deep", action="store_true", help="Add segment, formatting-artifact, and citation-alignment checks.")
     parser.add_argument("--clean", action="store_true", help="Print cleaned prose for external scanners, then exit.")
     args = parser.parse_args()
 

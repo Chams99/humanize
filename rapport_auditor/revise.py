@@ -1,12 +1,11 @@
 #!/usr/bin/env python3
 """
-Conservative academic prose humanizer for LaTeX and plain text files.
+Conservative academic prose style reviser for LaTeX and plain text files.
 
-The goal is not to hide authorship or bypass AI detectors. It is to revise
-common over-polished academic patterns into clearer, more natural prose while
-preserving citations, LaTeX commands, equations, tables, figures, and technical
-terms. Use it as an editing assistant, then read the diff like any other
-academic revision.
+The goal is to revise common over-polished academic patterns into clearer,
+more natural prose while preserving citations, LaTeX commands, equations,
+tables, figures, and technical terms. Use it as an editing assistant, then
+read the diff like any other academic revision.
 """
 
 from __future__ import annotations
@@ -224,7 +223,7 @@ RULES: List[Rule] = [
     compile_rule(
         r"\bIt is therefore more accurate to describe\b",
         "A more precise description is",
-        "replace detector-sensitive template",
+        "replace template-like phrasing",
     ),
     compile_rule(
         r"\bThe main verified components are\b",
@@ -353,6 +352,10 @@ def humanize_text(text: str) -> tuple[str, list[Edit]]:
     return "".join(output), edits
 
 
+def revise_text(text: str) -> tuple[str, list[Edit]]:
+    return humanize_text(text)
+
+
 def format_report(path: str, edits: list[Edit], limit: int) -> str:
     lines = [f"Path: {path}", f"Edits: {len(edits)}"]
     if edits:
@@ -373,14 +376,14 @@ def build_diff(path: pathlib.Path, before: str, after: str) -> str:
             before.splitlines(keepends=True),
             after.splitlines(keepends=True),
             fromfile=str(path),
-            tofile=f"{path} (humanized)",
+            tofile=f"{path} (revision preview)",
         )
     )
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(
-        description="Conservatively humanize academic prose while preserving LaTeX structure."
+        description="Conservatively revise academic prose while preserving LaTeX structure."
     )
     parser.add_argument("path", nargs="?", help="Text or .tex file. Reads stdin if omitted.")
     parser.add_argument("--write", action="store_true", help="Overwrite the input file with the revised text.")
